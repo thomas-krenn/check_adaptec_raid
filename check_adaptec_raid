@@ -403,6 +403,8 @@ sub getPhysicalDevices{
 				if (defined($currBlock)) { #add the last element
 					$line_ref->{'pd'} = $currBlock;
 					push @foundDevs, $line_ref;
+					undef $currBlock;
+					undef $line_ref;
 				}
 			} elsif($line =~ /^\s+Device \#([0-9]+)$/){
 				if(!@physDevices || exists $usedPD_h{$1} || (defined $currChan && exists $usedPD_h{"ch".$currChan."pd".$1})){
