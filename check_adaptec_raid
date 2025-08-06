@@ -290,7 +290,7 @@ sub getLogicalDevices{
 		my $line_ref;
 		foreach my $line(@output){
 			my @splittedLine;
-			if($line =~ /^Logical device number ([0-9]+)$/){
+			if($line =~ /^Logical [Dd]evice number ([0-9]+)$/){
 				if(!@logDevices || exists $usedLD_h{$1}){
 					$currBlock = "ld".$1;
 					$line_ref = {};
@@ -305,7 +305,7 @@ sub getLogicalDevices{
 					$line_ref->{$lineVals[0]} = $lineVals[1];
 				}
 				#If the last value is parsed, reset block
-				if(exists($line_ref->{'Power settings'})){
+				if(exists($line_ref->{'Power settings'}) || $line =~ /^\s*$/){
 					$line_ref->{'ld'} = $currBlock;
 					push @foundDevs, $line_ref;
 					undef $currBlock;
@@ -394,11 +394,20 @@ sub getPhysicalDevices{
 	my @output = `$command`;
 	if(checkCommandStatus(\@output, $?)) {
 		my $currBlock;
+		my $currChan;
 		my $line_ref;
 		foreach my $line(@output){
 			my @splittedLine;
-			if($line =~ /^\s+Device \#([0-9]+)$/){
-				if(!@physDevices || exists $usedPD_h{$1}){
+			if($line =~ /^\s+Channel \#([0-9]+)\:$/){
+				$currChan = $1;
+				if (defined($currBlock)) { #add the last element
+					$line_ref->{'pd'} = $currBlock;
+					push @foundDevs, $line_ref;
+					undef $currBlock;
+					undef $line_ref;
+				}
+			} elsif($line =~ /^\s+Device \#([0-9]+)$/){
+				if(!@physDevices || exists $usedPD_h{$1} || (defined $currChan && exists $usedPD_h{"ch".$currChan."pd".$1})){
 					if (defined($currBlock)) { # new group
 						$line_ref->{'pd'} = $currBlock;
 						push @foundDevs, $line_ref;
@@ -406,7 +415,11 @@ sub getPhysicalDevices{
 						undef $line_ref;
 					}
 					#print "inner regex if";
-					$currBlock = "pd".$1;
+					if(defined $currChan) {
+						$currBlock = "ch".$currChan."pd".$1;
+					} else {
+						$currBlock = "pd".$1;
+					}
 					$line_ref = {};
 					next;
 				}
@@ -416,7 +429,7 @@ sub getPhysicalDevices{
 				next;
 			}
 			if(defined($currBlock)){
-				if($line =~ /\:/){
+				if($line =~ /\:\s.+/){
 					my @lineVals = split(':\s', $line);
 					$lineVals[0] =~ s/^\s+|\s+$//g;
 					$lineVals[1] =~ s/^\s+|\s+$//g;
@@ -459,14 +472,14 @@ sub getPDStatus{
 			}
 		}
 		if(exists($PD->{'S.M.A.R.T.'})){
-			if($PD->{'S.M.A.R.T.'} ne 'No'){
+			if($PD->{'S.M.A.R.T.'} ne 'No' && $PD->{'S.M.A.R.T.'} ne 'Supported'){
 				$status = 'Critical';
 				push @{$statusLevel_a[2]}, $PD->{'pd'}.'_SMART_flag';
 				$statusLevel_a[3]->{$PD->{'pd'}.'_SMART_flag'} = $PD->{'S.M.A.R.T.'};
 			}
 		}
 		if(exists($PD->{'S.M.A.R.T. warnings'})){
-			if($PD->{'S.M.A.R.T. warnings'} ne '0'){
+			if($PD->{'S.M.A.R.T. warnings'} ne '0' && $PD->{'S.M.A.R.T. warnings'} ne 'No'){
 				$status = 'Warning' unless $status eq 'Critical';
 				push @{$statusLevel_a[1]}, $PD->{'pd'}.'_SMART_warnings';
 				$statusLevel_a[3]->{$PD->{'pd'}.'_SMART_warnings'} = $PD->{'S.M.A.R.T. warnings'};
